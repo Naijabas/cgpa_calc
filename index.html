@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>George Brown CGPA Calculator (LocalStorage)</title>
+    <style>
+        :root { --bg:#0f172a; --card:#111827; --ink:#e5e7eb; --muted:#9ca3af; --accent:#22d3ee; --line:#1f2937; }
+        html,body{margin:0;height:100%;font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial}
+        body{background:linear-gradient(180deg,#0b1220,#0f172a);}
+        .wrap{max-width:1100px;margin:24px auto;padding:0 16px}
+        header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+        h1{color:#fff;margin:0;font-size:1.4rem;font-weight:700}
+        .subtitle{color:var(--muted);font-size:.9rem}
+        .pill{background:#0b2f35;color:#a7f3d0;border:1px solid #164e63;padding:6px 10px;border-radius:999px;font-size:.8rem}
+        .grid{display:grid;grid-template-columns:1fr 340px;gap:16px}
+        @media (max-width:900px){.grid{grid-template-columns:1fr}}
+        .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;color:var(--ink)}
+        .card h2{margin:0 0 10px 0;font-size:1.05rem;color:#fff}
+        .row{display:flex;gap:8px;flex-wrap:wrap}
+        input,select,button,textarea{background:#0b1220;color:var(--ink);border:1px solid #263244;border-radius:10px;padding:10px 12px;font-size:.95rem}
+        input[type="number"]{width:110px}
+        .btn{cursor:pointer;border:1px solid #1f3a4b}
+        .btn.primary{background:linear-gradient(180deg,#0ea5b7,#0891b2);border:none;color:white}
+        .btn.ghost{background:#0b1220}
+        .btn.warn{background:#3b0d0d;border-color:#7f1d1d}
+        .btn.small{padding:6px 10px;font-size:.85rem;border-radius:8px}
+        .flex-between{display:flex;align-items:center;justify-content:space-between;gap:10px}
+        .course{display:grid;grid-template-columns:1fr 90px 90px 90px 40px;gap:8px;align-items:center;margin-bottom:8px}
+        .course input[type="text"]{width:100%}
+        .course .remove{background:#1f2937;border-color:#374151}
+        .semester{border-top:1px dashed #233043;padding-top:12px;margin-top:12px}
+        .muted{color:var(--muted)}
+        .total{font-weight:700;color:#fff}
+        .kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+        .kpi .card{background:#0d1726}
+        .kpi .num{font-weight:800;font-size:1.2rem;color:#fff}
+        .list-empty{padding:14px;border:1px dashed #2a374a;border-radius:12px;text-align:center;color:var(--muted)}
+        .scale{font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.9rem; line-height:1.6}
+        .footer{margin-top:10px;color:var(--muted);font-size:.85rem}
+        .link{color:#7dd3fc;text-decoration:none;border-bottom:1px dotted #7dd3fc}
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <header>
+        <div>
+            <h1>George Brown CGPA Calculator</h1>
+            <div class="subtitle">Add semesters → add courses (credits + %) → auto-saves to your browser.</div>
+        </div>
+        <div class="pill">Local only — stored in your browser</div>
+    </header>
+
+    <div class="grid">
+        <!-- Left: Semesters & Courses -->
+        <section class="card" id="semestersCard">
+            <div class="flex-between">
+                <h2>Your Semesters</h2>
+                <div class="row">
+                    <button class="btn small ghost" id="prefill">Prefill S1 & S2 (your data)</button>
+                    <button class="btn small primary" id="addSemester">+ Add Semester</button>
+                    <button class="btn small warn" id="resetAll">Reset All</button>
+                </div>
+            </div>
+            <div id="semestersList"></div>
+            <div id="emptyHint" class="list-empty" style="display:none;">No semesters yet. Click <b>+ Add Semester</b> to begin.</div>
+        </section>
+
+        <!-- Right: Stats, Export, Scale -->
+        <aside>
+            <section class="card">
+                <h2>Totals</h2>
+                <div class="kpi">
+                    <div class="card">
+                        <div class="muted">CGPA</div>
+                        <div class="num" id="cgpa">—</div>
+                    </div>
+                    <div class="card">
+                        <div class="muted">Credits</div>
+                        <div class="num" id="totalCredits">0</div>
+                    </div>
+                    <div class="card">
+                        <div class="muted">Quality Pts</div>
+                        <div class="num" id="totalQP">0.00</div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card">
+                <h2>Backup / Restore</h2>
+                <div class="row" style="margin-bottom:8px;">
+                    <button class="btn small ghost" id="exportBtn">Export JSON</button>
+                    <button class="btn small ghost" id="importBtn">Import JSON</button>
+                </div>
+                <textarea id="ioArea" placeholder="Paste JSON here to import, or click Export to copy…" rows="6" style="width:100%"></textarea>
+            </section>
+
+            <section class="card">
+                <h2>GBC Grading Scale (auto-applied)</h2>
+                <div class="scale muted">
+                    A+: 90–100 → 4.0<br/>
+                    A: 86–89.9 → 4.0<br/>
+                    <b>A-: 80–85.9 → 3.7</b><br/>
+                    B+: 77–79.9 → 3.3<br/>
+                    B: 73–76.9 → 3.0<br/>
+                    B-: 70–72.9 → 2.7<br/>
+                    C+: 67–69.9 → 2.3<br/>
+                    C: 63–66.9 → 2.0<br/>
+                    C-: 60–62.9 → 1.7<br/>
+                    D+: 57–59.9 → 1.3<br/>
+                    D: 50–56.9 → 1.0<br/>
+                    F: &lt;50 → 0.0
+                </div>
+                <div class="footer">Source: GBC <a class="link" href="https://www.georgebrown.ca/current-students/registrar/academic-records/grades" target="_blank" rel="noopener">Grades</a>.</div>
+            </section>
+        </aside>
+    </div>
+</div>
+
+<script>
+    /* ---------- GBC % → GPA mapping (official bands) ---------- */
+    function percentToGpa(pct) {
+        const p = Number(pct);
+        if (!isFinite(p)) return 0;
+        if (p >= 90) return 4.0;           // A+
+        if (p >= 86) return 4.0;           // A
+        if (p >= 80) return 3.7;           // A-
+        if (p >= 77) return 3.3;           // B+
+        if (p >= 73) return 3.0;           // B
+        if (p >= 70) return 2.7;           // B-
+        if (p >= 67) return 2.3;           // C+
+        if (p >= 63) return 2.0;           // C
+        if (p >= 60) return 1.7;           // C-
+        if (p >= 57) return 1.3;           // D+
+        if (p >= 50) return 1.0;           // D
+        return 0.0;                        // F
+    }
+
+    /* ---------- State & Persistence ---------- */
+    const LS_KEY = 'gbcGpaData.v1';
+    let state = load() || { semesters: [] };
+
+    function save() { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+    function load() {
+        try { return JSON.parse(localStorage.getItem(LS_KEY)); }
+        catch { return null; }
+    }
+
+    /* ---------- DOM helpers ---------- */
+    const el = sel => document.querySelector(sel);
+    function fmt(n, d=2) { return Number(n).toFixed(d); }
+
+    /* ---------- Focus preservation ---------- */
+    function captureFocus() {
+        const a = document.activeElement;
+        if (!a || !a.dataset || !a.dataset.focus) return null;
+        let start = null, end = null;
+        try { start = a.selectionStart; end = a.selectionEnd; } catch(_) {}
+        return { key: a.dataset.focus, start, end };
+    }
+    function restoreFocus(info) {
+        if (!info) return;
+        const target = document.querySelector(`[data-focus="${CSS.escape(info.key)}"]`);
+        if (!target || target.disabled) return;
+        target.focus({ preventScroll:true });
+        if (info.start != null && info.end != null && typeof target.setSelectionRange === 'function') {
+            try { target.setSelectionRange(info.start, info.end); } catch(_) {}
+        }
+    }
+
+    /* ---------- Rendering ---------- */
+    function render() {
+        const focusInfo = captureFocus();
+        const list = el('#semestersList');
+        list.innerHTML = '';
+        if (!state.semesters.length) el('#emptyHint').style.display = ''; else el('#emptyHint').style.display = 'none';
+
+        let totalCredits = 0, totalQP = 0;
+
+        state.semesters.forEach((sem, sIdx) => {
+            // semester card
+            const card = document.createElement('div');
+            card.className = 'semester';
+            card.innerHTML = `
+        <div class="flex-between">
+          <div class="row" style="align-items:center;gap:10px;">
+            <input data-sem-title data-focus="s:${sIdx}:title" placeholder="Semester title (e.g., Fall 2024)" value="${sem.title ?? ''}" />
+            <span class="muted">GPA:</span> <span class="total" id="semGpa-${sIdx}">—</span>
+            <span class="muted">Credits:</span> <span class="total" id="semCr-${sIdx}">0</span>
+            <span class="muted">QP:</span> <span class="total" id="semQP-${sIdx}">0.00</span>
+          </div>
+          <div class="row">
+            <button class="btn small ghost" data-add-course>+ Course</button>
+            <button class="btn small warn" data-del-semester>Delete Semester</button>
+          </div>
+        </div>
+        <div class="course hdr muted" style="margin-top:8px;">
+          <div>Course Name</div><div>Credits</div><div>%</div><div>GPA</div><div></div>
+        </div>
+        <div data-courses></div>
+      `;
+
+            const coursesWrap = card.querySelector('[data-courses]');
+            let semCredits = 0, semQP = 0;
+
+            (sem.courses||[]).forEach((c, cIdx) => {
+                const gpa = (typeof c._directGpa === 'number') ? c._directGpa : percentToGpa(c.percent);
+                const qp  = gpa * Number(c.credits || 0);
+                semCredits += Number(c.credits || 0);
+                semQP += qp;
+
+                const row = document.createElement('div');
+                row.className = 'course';
+                row.innerHTML = `
+          <input type="text" data-name data-focus="s:${sIdx}:c:${cIdx}:name" placeholder="Course name" value="${c.name ?? ''}">
+          <input type="number" step="0.5" min="0" data-credits data-focus="s:${sIdx}:c:${cIdx}:credits" placeholder="Cr" value="${c.credits ?? ''}">
+          <input type="number" step="0.1" min="0" max="100" data-percent data-focus="s:${sIdx}:c:${cIdx}:percent" placeholder="%" value="${c.percent ?? ''}" ${typeof c._directGpa==='number' ? 'disabled title="Prefilled summary — % not used"' : ''}>
+          <input type="text" data-gpa readonly value="${fmt(gpa,2)}">
+          <button class="btn small remove" title="Remove course">✕</button>
+        `;
+                row.querySelector('[data-name]').addEventListener('input', e => { c.name = e.target.value; save(); });
+                row.querySelector('[data-credits]').addEventListener('input', e => { c.credits = parseFloat(e.target.value)||0; save(); render(); });
+                if (typeof c._directGpa !== 'number') {
+                    row.querySelector('[data-percent]').addEventListener('input', e => { c.percent = parseFloat(e.target.value)||0; save(); render(); });
+                }
+                row.querySelector('.remove').addEventListener('click', () => { sem.courses.splice(cIdx,1); save(); render(); });
+                coursesWrap.appendChild(row);
+            });
+
+            const semGpa = semCredits ? (semQP / semCredits) : 0;
+            totalCredits += semCredits;
+            totalQP += semQP;
+
+            card.querySelector(`#semGpa-${sIdx}`).textContent = semCredits ? fmt(semGpa,2) : '—';
+            card.querySelector(`#semCr-${sIdx}`).textContent = semCredits;
+            card.querySelector(`#semQP-${sIdx}`).textContent = fmt(semQP,2);
+
+            card.querySelector('[data-add-course]').addEventListener('click', () => {
+                sem.courses.push({ name: '', credits: 3, percent: 80 });
+                save(); render();
+            });
+            card.querySelector('[data-del-semester]').addEventListener('click', () => {
+                if (confirm('Delete this semester?')) { state.semesters.splice(sIdx,1); save(); render(); }
+            });
+            card.querySelector('[data-sem-title]').addEventListener('input', e => { sem.title = e.target.value; save(); });
+
+            el('#semestersList').appendChild(card);
+        });
+
+        const cgpa = totalCredits ? (totalQP / totalCredits) : 0;
+        el('#cgpa').textContent = totalCredits ? fmt(cgpa, 2) : '—';
+        el('#totalCredits').textContent = totalCredits;
+        el('#totalQP').textContent = fmt(totalQP,2);
+
+        restoreFocus(focusInfo);
+    }
+
+    /* ---------- Actions ---------- */
+    el('#addSemester').addEventListener('click', () => {
+        state.semesters.push({ title: `Semester ${state.semesters.length+1}`, courses: [] });
+        save(); render();
+    });
+
+    el('#resetAll').addEventListener('click', () => {
+        if (confirm('Clear ALL saved data? This cannot be undone.')) {
+            state = { semesters: [] }; save(); render();
+        }
+    });
+
+    el('#exportBtn').addEventListener('click', () => {
+        el('#ioArea').value = JSON.stringify(state, null, 2);
+        el('#ioArea').select();
+        document.execCommand('copy');
+        alert('Exported to the textbox and copied to clipboard.');
+    });
+
+    el('#importBtn').addEventListener('click', () => {
+        try {
+            const obj = JSON.parse(el('#ioArea').value.trim());
+            if (!obj || !Array.isArray(obj.semesters)) throw new Error('Invalid JSON format.');
+            state = obj; save(); render();
+            alert('Import successful.');
+        } catch (e) {
+            alert('Import failed: ' + e.message);
+        }
+    });
+
+    /* ---------- Password-protected Prefill (one-way hash) ---------- */
+    // SHA-256("Asake112??") precomputed; only the hash is stored (non-reversible).
+    const PREFILL_HASH = '12eb7a5663033889f96a2ab37b9eb97fab68970485421304b6c66fe498b2cf0f';
+    const MAX_TRIES = 3;
+    let tries = 0;
+
+    async function sha256Hex(text) {
+        const enc = new TextEncoder().encode(text);
+        const buf = await crypto.subtle.digest('SHA-256', enc);
+        return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,'0')).join('');
+    }
+
+    el('#prefill').addEventListener('click', async () => {
+        if (tries >= MAX_TRIES) {
+            alert('Too many attempts. Please reload the page to try again.');
+            return;
+        }
+        const pwd = prompt('Enter password to prefill S1 & S2:');
+        if (pwd === null) return; // user cancelled
+        try {
+            const h = await sha256Hex(pwd);
+            if (h !== PREFILL_HASH) {
+                tries++;
+                alert('Incorrect password.');
+                return;
+            }
+        } catch (e) {
+            alert('Your browser blocked hashing. Try a modern browser.');
+            return;
+        }
+
+        // password OK → proceed with prefill
+        const hasPrefill = state.semesters.some(s => (s.title||'').toLowerCase().includes('prefill'));
+        if (hasPrefill && !confirm('Prefill appears to exist already. Add duplicates anyway?')) return;
+
+        state.semesters.push({
+            title: 'Prefill — Semester 1 (summary)',
+            courses: [{ name: 'S1 Summary', credits: 22, percent: 0, _directGpa: 3.77 }]
+        });
+        state.semesters.push({
+            title: 'Prefill — Semester 2 (summary)',
+            courses: [{ name: 'S2 Summary', credits: 21, percent: 0, _directGpa: 3.90 }]
+        });
+
+        save(); render();
+    });
+
+    // initial render
+    render();
+</script>
+</body>
+</html>
